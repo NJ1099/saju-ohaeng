@@ -99,18 +99,6 @@ export function buildCompatPrompt(sajuA, sajuB, templateText, compat) {
   return `${templateText.trim()}\n${input}\n`;
 }
 
-/** 원국만 간단히 (성별/년/월/일/시) — 짧은 복사용 */
-export function buildPillarsOnly(saju) {
-  const t = pillarsText(saju, true);
-  return [
-    `성별: ${saju.input.gender || '미입력'}`,
-    `년주: ${t.year}`,
-    `월주: ${t.month}`,
-    `일주: ${t.day}`,
-    `시주: ${t.hour}`,
-  ].join('\n');
-}
-
 // ============================================================
 //  타로 (라운드 7)
 // ============================================================

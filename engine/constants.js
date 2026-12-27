@@ -21,15 +21,6 @@ export const BRANCHES_HANJA = ['子', '丑', '寅', '卯', '辰', '巳', '午', 
 /** 오행 5 */
 export const ELEMENTS = ['목', '화', '토', '금', '수'];
 export const ELEMENTS_HANJA = { 목: '木', 화: '火', 토: '土', 금: '金', 수: '水' };
-/** 오행별 색상 토큰 (UI에서 사용) — 동양 전통 오색 기반 */
-export const ELEMENT_COLOR = {
-  목: '#0AC17B', // 청(靑) → 모던 그린
-  화: '#F04452', // 적(赤)
-  토: '#C18A3D', // 황(黃) → 흙색
-  금: '#9AA3AE', // 백(白) → 메탈 그레이
-  수: '#3182F6', // 흑(黑) → 딥 블루(토스블루)
-};
-
 /** 천간 → 오행 (인덱스 0~9) */
 export const STEM_ELEMENT = ['목', '목', '화', '화', '토', '토', '금', '금', '수', '수'];
 /** 천간 → 음양 (true=양/陽) : 갑병무경임=양, 을정기신계=음 */
@@ -306,26 +297,6 @@ export const BRANCH_WONJIN = {
 export const UNSEONG_ORDER = [
   '장생', '목욕', '관대', '건록', '제왕', '쇠', '병', '사', '묘', '절', '태', '양',
 ];
-/** 십이운성 한자 */
-export const UNSEONG_HANJA = {
-  장생: '長生', 목욕: '沐浴', 관대: '冠帶', 건록: '建祿', 제왕: '帝旺', 쇠: '衰',
-  병: '病', 사: '死', 묘: '墓', 절: '絶', 태: '胎', 양: '養',
-};
-/** 십이운성 한 줄 뜻 */
-export const UNSEONG_MEANING = {
-  장생: '새로 태어나는 기운 — 시작·성장의 힘',
-  목욕: '다듬어지는 기운 — 변화가 잦고 감성이 예민함',
-  관대: '옷을 갖춰 입는 기운 — 자기 주장과 패기',
-  건록: '스스로 벌어 서는 기운 — 자립·실무의 힘',
-  제왕: '가장 왕성한 기운 — 주도력이 강하고 굽히지 않음',
-  쇠: '한풀 꺾인 기운 — 노련하고 무리하지 않음',
-  병: '쉬어 가는 기운 — 사려 깊고 남의 아픔에 민감함',
-  사: '고요해진 기운 — 정적이고 사색적',
-  묘: '갈무리하는 기운 — 저장·수렴, 내면 지향',
-  절: '끊어진 자리의 기운 — 변화가 크고 새 판을 잘 엶',
-  태: '잉태된 기운 — 가능성은 크나 아직 형체가 없음',
-  양: '길러지는 기운 — 보살핌 속에 서서히 자람',
-};
 /** 일간별 장생지(長生地) — 양간 순행 / 음간 역행 */
 export const JANGSAENG_BRANCH = {
   갑: '해', 을: '오', 병: '인', 정: '유', 무: '인',
@@ -419,24 +390,6 @@ export const GYEOKGUK_DESC = {
   비견: '스스로 서는 결. 자립심과 주관이 뚜렷해요.',
   겁재: '겨루며 나아가는 결. 추진력이 세고 승부처에서 강해요.',
 };
-
-/** 한자(천간·지지) → 한글 음독 (예: '壬癸丁' → '임계정', '甲寅' → '갑인') */
-export function hanjaToSound(str) {
-  return [...String(str)].map((ch) => {
-    const s = STEMS_HANJA.indexOf(ch); if (s >= 0) return STEMS[s];
-    const b = BRANCHES_HANJA.indexOf(ch); if (b >= 0) return BRANCHES[b];
-    return ch; // 매핑 안되는 글자는 그대로
-  }).join('');
-}
-
-/** 한글 간지 → 한자 변환 (예: '갑인' → '甲寅') */
-export function korToHanja(kor) {
-  if (!kor || kor.length < 2) return kor || '';
-  const s = STEMS.indexOf(kor[0]);
-  const b = BRANCHES.indexOf(kor[1]);
-  if (s < 0 || b < 0) return kor;
-  return STEMS_HANJA[s] + BRANCHES_HANJA[b];
-}
 
 /** 24절기 정의 — [한글명, 태양황경(deg)]. 節(월 경계)에는 isJeol=true. */
 export const SOLAR_TERMS = [

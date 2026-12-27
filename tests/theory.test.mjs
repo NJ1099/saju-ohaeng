@@ -50,14 +50,12 @@ for (const [stem, want] of Object.entries(REF.sinsal.munchang)) check(`문창귀
 for (const [stem, want] of Object.entries(REF.sinsal.yangin)) check(`양인 ${stem}`, YANGIN[stem], want);
 // 음간 양인은 학설차로 의도적 제외
 for (const stem of ['을', '정', '기', '신', '계']) ok(`음간 양인 제외 ${stem}`, YANGIN[stem] === undefined);
-// 문창귀인 = 일간이 생하는 오행의 건록지 (정의 자체를 재검산)
-const SAENG_EL = { 목: '화', 화: '토', 토: '금', 금: '수', 수: '목' };
-const STEM_EL = { 갑: '목', 을: '목', 병: '화', 정: '화', 무: '토', 기: '토', 경: '금', 신: '금', 임: '수', 계: '수' };
-for (const stem of STEMS) {
-  const outEl = SAENG_EL[STEM_EL[stem]];
-  ok(`문창 정의 검산 ${stem}`, unseongOf(stem, MUNCHANG[stem]) !== '' && BRANCHES.includes(MUNCHANG[stem]),
-    `문창 ${MUNCHANG[stem]} (일간이 생하는 오행 ${outEl})`);
-}
+// 문창귀인 = 식신(일간이 생하는 같은 음양의 천간)의 건록지 (정의 자체를 재검산).
+// 병·정은 예외로 무·기와 같은 자리를 쓴다 — 丙戊→申, 丁己→酉 (THEORY.md)
+STEMS.forEach((stem, i) => {
+  if (stem === '병' || stem === '정') check(`문창 정의 검산 ${stem}`, MUNCHANG[stem], MUNCHANG[STEMS[i + 2]]);
+  else check(`문창 정의 검산 ${stem}`, unseongOf(STEMS[(i + 2) % 10], MUNCHANG[stem]), '건록');
+});
 for (const g of SAMHAP_SINSAL) {
   const key = g.group.join('');
   check(`역마 ${key}`, g.yeokma, REF.sinsal.yeokma[key]);
