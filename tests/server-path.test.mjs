@@ -2,7 +2,7 @@
 // 실행: node tests/server-path.test.mjs
 import { mkdtempSync, writeFileSync, mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { join, resolve, sep } from 'node:path';
 import { resolveStaticPath } from '../server.js';
 
 const root = mkdtempSync(join(tmpdir(), 'saju-static-'));
@@ -32,7 +32,7 @@ check('널 바이트', resolveStaticPath(root, '/%00index.html'), null);
 const sibling = resolveStaticPath('/tmp/saju-root', '/tmp/saju-root-secret/x');
 const escapedSibling = sibling && (sibling === '/tmp/saju-root-secret/x' || sibling.startsWith('/tmp/saju-root-secret/'));
 check('접두사로 옆 디렉터리 읽기', escapedSibling ? 'escaped' : 'contained', 'contained');
-check('상대 해석은 루트 안', sibling && sibling.startsWith(resolve('/tmp/saju-root') + '/') ? 'inside' : 'outside', 'inside');
+check('상대 해석은 루트 안', sibling && sibling.startsWith(resolve('/tmp/saju-root') + sep) ? 'inside' : 'outside', 'inside');
 
 console.log(`\n${'═'.repeat(50)}`);
 console.log(`  통과 ${pass} / 실패 ${fail}`);

@@ -7,11 +7,11 @@
 //  · 카드 앞면 이미지는 뽑힌 3장만 불러온다. 78장을 미리 받지 않는다.
 // ============================================================
 import {
-  buildDeck, indexDeck, drawSpread, readSpread,
-  encodeDraw, decodeDraw, SUITS,
+  buildDeck, indexDeck, readSpread, shuffle, defaultRng,
+  encodeDraw, decodeDraw,
 } from './engine/tarot.js';
 import { buildTarotPrompt } from './engine/promptBuilder.js';
-import { onRoute, go, currentRoute } from './router.js';
+import { onRoute, currentRoute } from './router.js';
 import { drawTarotCard, canvasToBlob, deliverImage } from './share.js';
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -71,6 +71,8 @@ async function enterTarot() {
   renderTopics();
   // 공유 링크로 들어왔다면 곧바로 그 결과를 복원한다.
   if (state.pendingShare) { restoreShared(state.pendingShare); state.pendingShare = null; }
+  // 세 장을 다 뽑고 결과가 뜨기 전에 나갔다 왔다면 이어서 보여 준다.
+  else if (state.picked.length === DRAW_COUNT && !$('#view-tarot-draw').classList.contains('hidden')) reveal();
 }
 
 function init() {
@@ -206,7 +208,7 @@ function measure() {
 /** 78장을 아치 위에 새로 편다(순서도 다시 섞는다). */
 function buildFan() {
   const deckEl = $('#t-deck');
-  state.fan = shuffledIndices(state.deck.length);
+  state.fan = shuffle([...state.deck.keys()]);
   state.active = (state.fan.length - 1) / 2;
 
   measure();
@@ -316,6 +318,7 @@ function bindDeck() {
   let drag = null;
   deckEl.addEventListener('pointerdown', (e) => {
     if (locked()) return;
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
     // 캡처 뒤에는 e.target 이 덱으로 바뀔 수 있어, 누른 카드를 지금 기억해 둔다.
     drag = {
       id: e.pointerId,
@@ -358,7 +361,8 @@ function bindDeck() {
     setActive(Math.round(state.active));
     // 데드존을 벗어났으면 '민 것', 아니면 손이 좀 흔들렸어도 '누른 것'이다.
     // 거리만으로 끊던 구 방식(8px)은 평범한 손가락 탭을 통째로 무시했다.
-    if (!el || armed) return;
+    // 시스템 제스처·알림이 끊은 터치(pointercancel)는 누른 것이 아니다.
+    if (!el || armed || e.type === 'pointercancel') return;
     tapCard(Number(el.dataset.i));
   };
   deckEl.addEventListener('pointerup', endDrag);
@@ -419,27 +423,14 @@ function tapCard(i) {
   else setActive(i);
 }
 
-/** 0..n-1 을 섞은 배열 (어떤 카드가 어느 자리에 있는지는 사용자에게 안 보인다). */
-function shuffledIndices(n) {
-  const arr = Array.from({ length: n }, (_, i) => i);
-  const rnd = () => {
-    const c = globalThis.crypto;
-    if (c?.getRandomValues) { const b = new Uint32Array(1); c.getRandomValues(b); return b[0] / 2 ** 32; }
-    return Math.random();
-  };
-  for (let i = n - 1; i > 0; i--) {
-    const j = Math.floor(rnd() * (i + 1));
-    [arr[i], arr[j]] = [arr[j], arr[i]];
-  }
-  return arr;
-}
-
 /** 다시 섞기 — 카드가 가운데로 겹쳤다가 새 순서로 다시 펴진다. */
 function shuffleDeck() {
   const deckEl = $('#t-deck');
   if (!state.cardEls.length) return;
+  clearTimeout(revealTimer);
 
   const rebuild = () => {
+    clearTimeout(revealTimer);   // 섞이는 동안 세 번째 카드를 뽑았을 수 있다
     deckEl.classList.remove('shuffling');
     state.picked = [];
     state.picking = false;
@@ -453,6 +444,7 @@ function shuffleDeck() {
   setTimeout(rebuild, 340);
 }
 
+let revealTimer = 0;
 /** 가운데 카드를 뽑는다. 뽑힌 자리는 나머지 카드가 메운다. */
 function pickActive() {
   // 잔상이 날아가는 중에 또 누르면 다음 카드가 딸려 나간다 — 사용자가 고르지도 않은 카드다.
@@ -463,7 +455,7 @@ function pickActive() {
   if (!el) return;
 
   const card = state.deck[state.fan[idx]];
-  const o = state.allowReversed && randBool() ? 'r' : 'u';
+  const o = state.allowReversed && defaultRng() < 0.5 ? 'r' : 'u';
   const slotIdx = state.picked.length;
   state.picked.push({ id: card.id, o });
 
@@ -478,7 +470,8 @@ function pickActive() {
 
   if (state.picked.length === DRAW_COUNT) {
     $('#t-draw-title').textContent = '세 장이 모였어요';
-    setTimeout(() => reveal(), prefersReduce() ? 120 : 1000);
+    // 그사이 다른 화면으로 갔으면 멈춘다 — 돌아오면 enterTarot 이 이어 준다.
+    revealTimer = setTimeout(() => { if (currentRoute() === 'tarot') reveal(); }, prefersReduce() ? 120 : 1000);
   }
 }
 
@@ -486,6 +479,7 @@ function pickActive() {
 function removeCard(idx) {
   state.fan.splice(idx, 1);
   const [el] = state.cardEls.splice(idx, 1);
+  const hadFocus = el === document.activeElement;
   el.remove();
   state.cardEls.forEach((c, i) => {
     c.dataset.i = String(i);
@@ -493,17 +487,18 @@ function removeCard(idx) {
   });
   state.active = clampIdx(idx);
   layout();
+  if (hadFocus) focusActive();   // 키보드로 이어서 고를 수 있게
   updateCounter();
 }
 
-/** 카드가 아치에서 위로 쑥 빠져나와 슬롯에 안착하는 연출 (FLIP). */
+/** 카드가 아치에서 위로 쑥 빠져나와 슬롯에 안착하는 연출 (FLIP). 슬롯은 pickActive 가 이미 채웠다. */
 function flyToSlot(el, slotIdx) {
   const slot = $(`.t-slot[data-i="${slotIdx}"] .t-slot-box`);
-  if (!slot || prefersReduce()) { fillSlot(slotIdx); return; }
+  if (!slot || prefersReduce()) return;
 
   const from = el.querySelector('i').getBoundingClientRect();
   const to = slot.getBoundingClientRect();
-  if (!from.width || !to.width) { fillSlot(slotIdx); return; }
+  if (!from.width || !to.width) return;
 
   const ghost = document.createElement('div');
   ghost.className = 't-ghost';
@@ -521,21 +516,13 @@ function flyToSlot(el, slotIdx) {
     ghost.style.transition = 'transform .46s cubic-bezier(.5,0,.2,1), opacity .3s ease .3s';
     ghost.style.transform = `translate(${dx.toFixed(1)}px, ${dy.toFixed(1)}px) scale(${(to.width / from.width).toFixed(3)})`;
     ghost.style.opacity = '0';
-    setTimeout(() => { ghost.remove(); fillSlot(slotIdx); }, 430);
+    setTimeout(() => ghost.remove(), 430);
   }, 300);
-}
-
-function randBool() {
-  const c = globalThis.crypto;
-  if (c?.getRandomValues) { const b = new Uint32Array(1); c.getRandomValues(b); return b[0] / 2 ** 32 < 0.5; }
-  return Math.random() < 0.5;
 }
 
 function fillSlot(i) {
   const slot = $(`.t-slot[data-i="${i}"]`);
-  // 이미 찬 자리를 다시 채우면 등장 애니메이션이 처음부터 다시 뛴다
-  // (지금은 pickActive 와 flyToSlot 이 같은 자리를 두 번 부른다).
-  if (!slot || slot.classList.contains('filled')) return;
+  if (!slot) return;
   slot.classList.add('filled');
   slot.querySelector('.t-slot-box').innerHTML = '<div class="t-slot-card"></div>';
 }
@@ -543,10 +530,13 @@ function fillSlot(i) {
 /** 알아서 뽑기 — 아치를 무작위 위치로 굴린 뒤 한 장씩 순서대로 뽑는다. */
 function autoPick() {
   const reduce = prefersReduce();
+  const left = () => currentRoute() !== 'tarot';   // 다른 화면으로 가면 멈춘다
   const step = () => {
+    if (left()) return;
     if (state.picked.length >= DRAW_COUNT || !state.cardEls.length) return;
     setActive(Math.floor(Math.random() * state.cardEls.length));
     setTimeout(() => {
+      if (left()) return;
       pickActive();
       if (state.picked.length < DRAW_COUNT) setTimeout(step, reduce ? 0 : 520);
     }, reduce ? 0 : 420);
@@ -556,9 +546,10 @@ function autoPick() {
 
 // ── 3. 공개 · 결과 ────────────────────────────────────────
 function reveal() {
+  clearTimeout(revealTimer);
   let reading;
   try {
-    reading = readSpread(state.picked, state.topicKey, state.topics, state.byId);
+    reading = readSpread(state.picked, state.topicKey, state.topics, state.byId, state.allowReversed);
   } catch (err) {
     showView('view-tarot-result');
     $('#t-result-root').innerHTML = `<div class="t-error">해석을 만들지 못했습니다: ${esc(err.message)}</div>`;
@@ -677,8 +668,9 @@ function updateShareUrl() {
 
 async function onCopyPrompt() {
   try {
-    const tpl = await fetch('./data/tarot-prompt-template.txt').then((r) => r.text());
-    await copyText(buildTarotPrompt(tpl, state.reading));
+    const res = await fetch('./data/tarot-prompt-template.txt');
+    if (!res.ok) throw new Error('프롬프트 파일을 불러올 수 없어요');
+    await copyText(buildTarotPrompt(await res.text(), state.reading));
     toast('타로 프롬프트를 복사했어요. GPT·Claude에 붙여넣어 보세요.');
   } catch (err) {
     toast(`복사에 실패했습니다: ${err.message}`);
@@ -693,8 +685,8 @@ async function onShare() {
     try { await navigator.share({ title: '타로 3장 리딩', text, url }); return; }
     catch (e) { if (e && e.name === 'AbortError') return; }
   }
-  await copyText(url);
-  toast('링크를 복사했어요.');
+  try { await copyText(url); toast('링크를 복사했어요.'); }
+  catch { toast('복사하지 못했어요. 다시 시도해 주세요.'); }
 }
 
 async function onSaveImage() {
@@ -726,13 +718,16 @@ async function onSaveImage() {
   }
 }
 
+/** 복사하지 못하면 예외를 던진다. */
 async function copyText(t) {
   try { await navigator.clipboard.writeText(t); }
   catch {
     const ta = document.createElement('textarea');
     ta.value = t; ta.style.position = 'fixed'; ta.style.opacity = '0';
     document.body.appendChild(ta); ta.select();
-    try { document.execCommand('copy'); } finally { ta.remove(); }
+    // 막힌 브라우저는 예외 없이 false 만 돌려주기도 한다
+    try { if (!document.execCommand('copy')) throw new Error('클립보드를 쓸 수 없어요'); }
+    finally { ta.remove(); }
   }
 }
 
@@ -748,6 +743,3 @@ function toast(msg) {
 }
 
 init();
-
-// 테스트에서 상태를 들여다볼 수 있게 최소한만 노출한다.
-if (typeof window !== 'undefined') window.__tarot = { state, SUITS, go };

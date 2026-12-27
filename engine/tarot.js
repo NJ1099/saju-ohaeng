@@ -128,8 +128,9 @@ export function drawSpread(deck, opts = {}) {
  * @param {string} topicKey 9종 주제 키
  * @param {Array} topics data/tarot-topics.json 의 topics 배열
  * @param {Map} byId indexDeck 결과
+ * @param {boolean} [allowReversed=true] 역방향을 섞어 뽑았는가 (공유 링크로는 알 수 없어 섞은 것으로 본다)
  */
-export function readSpread(draw, topicKey, topics, byId) {
+export function readSpread(draw, topicKey, topics, byId, allowReversed = true) {
   const topic = topics.find((t) => t.key === topicKey);
   if (!topic) throw new Error(`알 수 없는 주제: ${topicKey}`);
   if (draw.length !== topic.positions.length) {
@@ -154,14 +155,14 @@ export function readSpread(draw, topicKey, topics, byId) {
     };
   });
 
-  return { topic, cards, summary: summarize(cards, topic) };
+  return { topic, cards, summary: summarize(cards, topic, allowReversed) };
 }
 
 /**
  * 스프레드 전체를 훑어 얻는 메타 관찰.
  * 카드 한 장씩의 뜻으로는 안 보이고 **세 장을 함께 놓아야** 보이는 것만 담는다.
  */
-function summarize(cards, topic) {
+function summarize(cards, topic, allowReversed) {
   const majors = cards.filter((c) => c.card.suit === 'major');
   const reversed = cards.filter((c) => c.reversed);
 
@@ -200,7 +201,7 @@ function summarize(cards, topic) {
       tag: '전부 역방향',
       text: '세 장이 모두 역방향이에요. 나쁘다는 신호가 아니라 **에너지가 아직 바깥으로 나오지 않았다**는 뜻입니다. 지금은 펼치는 때가 아니라 안에서 고르고 다듬는 때예요.',
     });
-  } else if (reversed.length === 0) {
+  } else if (reversed.length === 0 && allowReversed) {   // 역방향을 껐으면 당연한 결과라 해설하지 않는다
     notes.push({
       tag: '전부 정방향',
       text: '세 장 모두 정방향이에요. 기운이 막힘 없이 바깥으로 향하고 있습니다. 미루던 일을 꺼내기 좋은 시기예요.',
