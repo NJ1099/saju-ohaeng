@@ -38,7 +38,7 @@ const MAX_ENTRIES = 60;   // 브라우저 저장소를 무한정 채우지 않�
 //    내 지도인데도 남의 지도로 인식된다(실제로 겪은 버그).
 function encodePerson(p) {
   const parts = [
-    (p.name || '').replace(/~/g, '-'),   // 구분자와 겹치지 않게
+    (p.name || '').replace(/[~,]/g, '-'),   // 구분자(칸 ~ · 사람 ,)와 겹치지 않게
     p.gender === '여' ? 'f' : 'm',
     p.calendar === 'lunar' ? 'l' : 's',
     p.year, p.month, p.day,
@@ -119,6 +119,12 @@ function mapUrl(params) {
   return `${location.origin}${location.pathname}#/map?${p.toString()}`;
 }
 
+/** 저장된 다른 사람의 지도를 바꾸기 전에 묻는다. 서버가 없어 덮어쓰면 되살릴 수 없다. */
+function mayReplaceStore(hostEnc) {
+  return !state.store || state.store.host === hostEnc
+    || confirm('이 브라우저에 있던 다른 지도는 지워지고 새 지도로 바뀌어요. 계속할까요?');
+}
+
 // ── 진입 ──────────────────────────────────────────────────
 function enterMap() {
   state.store = loadStore();
@@ -130,6 +136,9 @@ function enterMap() {
   // ⓪ 내 지도 링크(h+all) — 다른 브라우저·토스 앱·카톡 브라우저에서 열어도 같은 지도로 합친다.
   //    지도는 기기마다 따로 저장되므로(서버 없음), 이 링크가 기기 사이를 잇는 유일한 다리다.
   if (h && all != null) {
+    // 읽을 수 없는 링크는 저장된 지도를 건드리지 않고 손상 안내만 띄운다
+    if (!build(decodePerson(h))) { state.hostEnc = h; state.view = 'join'; render(); return; }
+    if (!mayReplaceStore(h)) { history.replaceState(null, '', '#/map'); enterMap(); return; }
     if (!state.store || state.store.host !== h) state.store = { host: h, entries: [], createdAt: Date.now() };
     for (const enc of all.split(',').filter(Boolean).reverse()) addEntry(h, enc, { silent: true });
     if (!saveStore(state.store)) toast('이 브라우저에 저장할 수 없어요. 시크릿 모드에서는 지도가 유지되지 않아요.');
@@ -216,18 +225,17 @@ const BIRTH_YEAR_MIN = 1900;
 const birthYearMax = () => new Date().getFullYear() + 1;
 
 /** 생년월일 입력 폼 — 사주 화면 것과 별개로, 귀인 지도에 필요한 만큼만 둔다. */
-function formHtml(prefix, { needName = true } = {}) {
+function formHtml(prefix) {
   const years = [];
   for (let y = birthYearMax(); y >= BIRTH_YEAR_MIN; y--) years.push(y);
   const opts = (arr, fmt, sel) => arr.map((v) => `<option value="${v}"${v === sel ? ' selected' : ''}>${fmt(v)}</option>`).join('');
   const range = (a, b) => Array.from({ length: b - a + 1 }, (_, i) => a + i);
 
   return `
-    ${needName ? `
     <label class="gm-field">
       <span>이름 <em>(별명도 괜찮아요)</em></span>
       <input type="text" id="${prefix}-name" class="input" maxlength="20" placeholder="홍길동" />
-    </label>` : ''}
+    </label>
     <div class="gm-field">
       <span>성별</span>
       <div class="segmented" id="${prefix}-gender" role="group" aria-label="성별">
@@ -472,15 +480,14 @@ function mapHtml() {
 /** 내 지도를 다른 브라우저·앱으로 옮기는 링크 — 방장 + 올라온 사람 전부. */
 function myMapUrl() {
   const entries = state.store ? state.store.entries : [];
-  return mapUrl({ h: state.hostEnc, all: entries.map((e) => e.enc).join(',') });
+  return mapUrl({ h: state.hostEnc, all: entries.map((e) => e.enc.replace(/,/g, '-')).join(',') });
 }
 
 /** 결과 링크를 연 사람이 「내가 방장」이라고 고르면, 이 브라우저에 지도를 만들고 그 사람을 올린다. */
 function onClaim() {
   const j = state.joinResult;
   if (!j) return;
-  if (state.store && state.store.host !== state.hostEnc
-      && !confirm('이 브라우저에 있던 다른 지도는 지워지고 새 지도로 바뀌어요. 계속할까요?')) return;
+  if (!mayReplaceStore(state.hostEnc)) return;
   if (!state.store || state.store.host !== state.hostEnc) state.store = { host: state.hostEnc, entries: [], createdAt: Date.now() };
   addEntry(state.hostEnc, encodePerson(j.guestPerson));
   state.view = 'map';
@@ -527,7 +534,7 @@ function startOrbit() {
   const uprights = $$('#map-root .gm-orb-upright');
   const t0 = performance.now();
   const step = (now) => {
-    if (!spin.isConnected) return;
+    if (!spin.isConnected || currentRoute() !== 'map') return;   // 돌아오면 render 가 다시 시작한다
     const deg = ((now - t0) / 1000) * 6;   // 1분에 한 바퀴 — 천천히
     spin.setAttribute('transform', `rotate(${deg.toFixed(2)} 160 160)`);
     for (const u of uprights) u.setAttribute('transform', `rotate(${(-deg).toFixed(2)})`);   // 글자는 똑바로
@@ -553,8 +560,9 @@ function bind() {
   $('#gm-copy-invite')?.addEventListener('click', () => copyAndToast(inviteUrl()));
   $('#gm-send')?.addEventListener('click', () => shareLink(resultUrl(), '귀인 지도 결과'));
   $('#gm-copy-result')?.addEventListener('click', () => copyAndToast(resultUrl()));
+  // 이미 만든 지도가 있으면 그 지도를, 없으면 만들기 화면을 연다
   $('#gm-make-mine')?.addEventListener('click', () => {
-    state.view = 'intro'; state.hostEnc = null; render();
+    history.replaceState(null, '', '#/map'); enterMap();
   });
   $('#gm-reset')?.addEventListener('click', onReset);
   $('#gm-claim')?.addEventListener('click', onClaim);
@@ -657,7 +665,9 @@ function onCreateMap(e) {
   const built = build(person);
   if (!built) { toast('생년월일을 다시 확인해 주세요.'); return; }
   const enc = encodePerson(person);
-  state.store = { host: enc, entries: [] };
+  state.store = loadStore();   // 다른 탭에서 먼저 만들었을 수 있다
+  if (!mayReplaceStore(enc)) return;
+  if (state.store?.host !== enc) state.store = { host: enc, entries: [] };
   if (!saveStore(state.store)) {
     toast('이 브라우저에 저장할 수 없어요. 시크릿 모드에서는 지도가 유지되지 않아요.');
   }
@@ -694,6 +704,7 @@ function onDelete(enc) {
 }
 
 function onReset() {
+  if (state.store?.entries.length && !confirm('지도에 올라온 사람이 모두 지워져요. 계속할까요?')) return;
   clearStore();
   state.store = null;
   state.hostEnc = null;
@@ -704,7 +715,7 @@ function onReset() {
 }
 
 const inviteUrl = () => mapUrl({ h: state.hostEnc });
-const resultUrl = () => mapUrl({ h: state.hostEnc, g: state.guestEnc || encodePerson(state.joinResult.guestPerson) });
+const resultUrl = () => mapUrl({ h: state.hostEnc, g: encodePerson(state.joinResult.guestPerson) });
 
 async function shareLink(url, title) {
   if (navigator.share) {
@@ -715,14 +726,17 @@ async function shareLink(url, title) {
 }
 
 async function copyAndToast(text) {
+  let ok = true;
   try { await navigator.clipboard.writeText(text); }
   catch {
     const ta = document.createElement('textarea');
     ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
     document.body.appendChild(ta); ta.select();
-    try { document.execCommand('copy'); } finally { ta.remove(); }
+    // 막힌 브라우저는 예외 없이 false 만 돌려주기도 한다
+    try { ok = document.execCommand('copy'); } catch { ok = false; }
+    ta.remove();
   }
-  toast('링크를 복사했어요.');
+  toast(ok ? '링크를 복사했어요.' : '복사하지 못했어요. 다시 시도해 주세요.');
 }
 
 let toastTimer = null;
@@ -741,7 +755,10 @@ function init() {
   // app.js 가 먼저 initRouter() 를 돌려 첫 이벤트를 놓칠 수 있다 (tarot.js 와 같은 사정).
   if (currentRoute() === 'map') queueMicrotask(enterMap);
   // 지도 안에서 h/g 가 바뀌는 링크로 이동했을 때도 다시 읽는다.
-  window.addEventListener('hashchange', () => { if (currentRoute() === 'map') enterMap(); });
+  // 다른 화면에서 들어온 경우는 위 onRoute 가 이미 처리했다.
+  window.addEventListener('hashchange', (e) => {
+    if (currentRoute() === 'map' && /#\/?map/.test(e.oldURL)) enterMap();
+  });
 }
 
 init();
