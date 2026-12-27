@@ -195,12 +195,15 @@ function setSeg(sel, val) {
 /** 공유 링크 파라미터 키 — 2번 사람은 접미사 '2' */
 const K = (base, k) => (k === 2 ? `${base}2` : base);
 
+/** 주소에서 온 값은 정해진 것만 받는다. 아니면 기본값. */
+const pick = (v, allowed, fallback) => (allowed.includes(v) ? v : fallback);
+
 /** URL 쿼리(공유 링크)로 한 사람 분량의 폼을 복원 */
 function fillPersonFromParams(p, k) {
   $(P('in-name', k)).value = p.get(K('n', k)) || '';
-  state.p[k].gender = p.get(K('g', k)) || (k === 1 ? '남' : '여');
+  state.p[k].gender = pick(p.get(K('g', k)), ['남', '여'], k === 1 ? '남' : '여');
   setSeg(P('seg-gender', k), state.p[k].gender);
-  state.p[k].calendar = p.get(K('c', k)) || 'solar';
+  state.p[k].calendar = pick(p.get(K('c', k)), ['solar', 'lunar'], 'solar');
   setSeg(P('seg-calendar', k), state.p[k].calendar);
   $(P('in-year', k)).value = p.get(K('y', k));
   $(P('in-month', k)).value = p.get(K('mo', k));
@@ -235,7 +238,7 @@ function applyParamsIfAny() {
   fillPersonFromParams(p, 1);
   if (couple) fillPersonFromParams(p, 2);
   $('#in-tst').checked = p.get('tst') !== '0';
-  state.boundary = p.get('b') || '자시'; setSeg('#seg-boundary', state.boundary);
+  state.boundary = pick(p.get('b'), ['자시', '자정'], '자시'); setSeg('#seg-boundary', state.boundary);
   if ($('#saju-form').requestSubmit) $('#saju-form').requestSubmit();
 }
 
@@ -397,7 +400,7 @@ function renderResult(saju, a, reading, luck, summary, weakness, compat) {
     <div class="result-head fade-in">
       ${name ? `<div class="result-name">${esc(name)} 님의 사주</div>` : `<div class="result-name">당신의 사주</div>`}
       <div class="result-type">${typeHtml(reading.typeLabel)}</div>
-      <div class="result-birth">${birthLine}</div>
+      <div class="result-birth">${esc(birthLine)}</div>
     </div>
 
     ${personaHtml(buildPersona(saju))}
@@ -1004,8 +1007,8 @@ function typeHtml(label) {
 }
 
 // 주의: 아래 pillarsHtml/corrHtml에 삽입되는 값(한자·한글 간지, 십성명, 절기명, 수치 보정)은
-// 모두 엔진의 고정 상수 테이블에서 산출된 결정적 데이터로 사용자 입력이 아니다(주입 벡터 없음).
-// 유일한 자유입력인 '이름'은 result-name·풀이 마크다운에서 esc()로 처리된다.
+// 모두 엔진의 고정 상수 테이블에서 산출된 결정적 데이터로 사용자 입력이 아니다.
+// 이름과 주소(공유 링크)에서 온 값은 사용자 입력이다 — 화면에 넣을 때 반드시 esc()를 거친다.
 function pillarsHtml(saju, a) {
   const order = [['년', saju.pillars.year], ['월', saju.pillars.month], ['일', saju.pillars.day], ['시', saju.pillars.hour]];
   return `<div class="pillars">${order.map(([lab, pil]) => {

@@ -82,6 +82,20 @@ const mapLink = (page, withGuest) => page.evaluate((g) => {
   await page.context().close();
 }
 
+// ── 2b) 공유 링크 값 — 정해진 값만 받는다 ─────────────────
+{
+  console.log('\n[2b] 공유 링크 값 확인');
+  const page = await newPage();
+  await page.goto(`${BASE}/?y=1992&mo=7&d=8&g=${encodeURIComponent('기타')}&c=other&b=other`, { waitUntil: 'networkidle' });
+  await page.waitForSelector('.result-birth', { timeout: 5000 });
+  eq('모르는 성별은 기본값', await page.textContent('.result-birth'), '양력 1992.07.08 · 시간 미상 · 남');
+  await page.goto(`${BASE}/?y=1992&mo=7&d=8&g=${encodeURIComponent('여')}&c=lunar`, { waitUntil: 'networkidle' });
+  await page.waitForSelector('.result-birth', { timeout: 5000 });
+  const birth = await page.textContent('.result-birth');
+  ok('올바른 값은 그대로', birth.startsWith('음력 1992.7.8') && birth.endsWith('여'), birth);
+  await page.context().close();
+}
+
 // ── 3) 귀인 지도 — 만들기 → 참여 → 누적 ────────────────────
 {
   console.log('\n[3] 귀인 지도 전체 흐름');
@@ -150,6 +164,55 @@ const mapLink = (page, withGuest) => page.evaluate((g) => {
 
   await guest.context().close();
   await host.context().close();
+}
+
+// ── 3a) 저장된 지도를 묻지 않고 덮어쓰지 않는다 ─────────────
+{
+  console.log('\n[3a] 저장된 지도 보호');
+  const page = await newPage();
+  let answer = false, asked = 0;
+  page.on('dialog', (d) => { asked++; return answer ? d.accept() : d.dismiss(); });
+  const MINE = '나~m~s~1992~7~8~~~', OTHER = '다른이~f~s~1980~5~5~~~', FRIEND = '지영~f~s~1990~3~21~~~';
+  const link = (q) => `${BASE}/#/map?${new URLSearchParams(q)}`;
+  const stored = () => page.evaluate(() => {
+    const s = JSON.parse(localStorage.getItem(window.__gwiinmap.STORE_KEY));
+    return s && { host: s.host, names: s.entries.map((e) => e.name) };
+  });
+  const mine = { host: MINE, names: ['지영'] };
+  // 같은 페이지에서 해시만 바뀌는 이동과 새로 여는 이동을 모두 거치도록 빈 화면을 지난다
+  const open = async (q) => { await page.goto('about:blank'); await page.goto(link(q), { waitUntil: 'networkidle' }); };
+
+  await open({ h: MINE, all: FRIEND });
+  eq('내 지도 링크로 옮겨 오기', await stored(), mine);
+  eq('빈 브라우저에서는 묻지 않는다', asked, 0);
+
+  await open({ h: OTHER, all: '' });
+  eq('다른 지도 링크 — 취소하면 그대로', await stored(), mine);
+  eq('한 번만 묻는다', asked, 1);
+  ok('내 지도를 보여 준다', (await page.textContent('.gm-title')).startsWith('나님'));
+
+  await open({ h: '깨진값', all: '' });
+  eq('손상된 지도 링크 — 그대로', await stored(), mine);
+  ok('손상 안내', await page.isVisible('.gm-error'));
+
+  await open({ h: OTHER, g: FRIEND });
+  await page.click('#gm-make-mine');
+  ok('이미 지도가 있으면 내 지도로', (await page.textContent('.gm-title')).startsWith('나님'));
+  eq('내 지도 만들기 — 그대로', await stored(), mine);
+
+  await page.click('#gm-reset');
+  eq('전체 지우기 — 취소하면 그대로', await stored(), mine);
+
+  answer = true;
+  await open({ h: OTHER, all: '' });
+  eq('다른 지도 링크 — 확인하면 바뀐다', await stored(), { host: OTHER, names: [] });
+
+  const back = await page.evaluate(() => {
+    const { encodePerson, decodePerson } = window.__gwiinmap;
+    return encodePerson({ ...decodePerson('x~m~s~1990~1~1~~~'), name: '김,철수' }).split(',').length;
+  });
+  eq('이름의 쉼표가 사람 구분자와 섞이지 않는다', back, 1);
+  await page.context().close();
 }
 
 // ── 3b) 귀인 지도 날짜 — 윤달·말일 ────────────────────────────────
