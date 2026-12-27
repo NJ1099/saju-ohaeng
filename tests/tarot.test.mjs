@@ -193,6 +193,8 @@ for (const t of TOPIC_KEYS) {
   check('메이저 0장', r2.summary.majorCount, 0);
   ok('내 손 안 note', r2.summary.notes.some((n) => n.tag === '내 손 안'));
   ok('전부 정방향 note', r2.summary.notes.some((n) => n.tag === '전부 정방향'));
+  const r3 = readSpread(allWands, 'business', TOPICS, byId, false);
+  ok('역방향을 껐으면 전부 정방향 note 없음', !r3.summary.notes.some((n) => n.tag === '전부 정방향'));
 }
 throws('없는 주제는 예외', () => readSpread([{ id: 'm00', o: 'u' }], 'nope', TOPICS, byId));
 throws('장수가 안 맞으면 예외', () => readSpread([{ id: 'm00', o: 'u' }], 'love', TOPICS, byId));

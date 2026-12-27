@@ -103,7 +103,6 @@ export function analyzeGwiin(host, guest) {
 
   // ② 일지 관계
   const rels = branchRelation(hIlji, gIlji);
-  const has = (kind) => rels.some((r) => r.kind === kind);
   const goodRel = rels.find((r) => r.tone === 'good') || null;
   const tenseRel = rels.find((r) => r.tone === 'tense') || null;
 
@@ -151,7 +150,7 @@ export function analyzeGwiin(host, guest) {
 
   // 단짝 보정 — 일지가 묶이는가
   if (goodRel) {
-    scores.soulmate += { 육합: 11, 삼합: 9, 방합: 5 }[goodRel.kind] || 5;
+    scores.soulmate += { 육합: 11, '삼합(반합)': 9, '방합(반방합)': 5 }[goodRel.kind] || 5;
     why.soulmate.unshift(`두 사람의 일지가 ${goodRel.label} — 서로를 끌어당기는 자리예요.`);
   }
   if (STEM_ELEMENT[STEMS.indexOf(hIlgan)] === STEM_ELEMENT[STEMS.indexOf(gIlgan)]) scores.soulmate += 3;

@@ -317,6 +317,79 @@ let sharedUrl = null;
   await page.context().close();
 }
 
+// ── 뽑는 도중의 끼어들기 ───────────────────────────────────
+{
+  console.log('\n[뽑는 도중의 끼어들기]');
+  const page = await newPage();
+  await page.addInitScript(() => {
+    if (navigator.clipboard) navigator.clipboard.writeText = () => Promise.reject(new Error('막힘'));
+    document.execCommand = () => false;
+  });
+  const filled = () => page.locator('.t-slot.filled').count();
+  const pick = async (n) => { for (let i = 0; i < n; i++) { await page.click('#t-pick'); if (i < n - 1) await page.waitForTimeout(450); } };
+  const start = async () => {
+    await page.goto('about:blank');
+    await page.goto(`${BASE}/#/tarot`, { waitUntil: 'networkidle' });
+    await page.locator('.t-topic[data-topic="love"]').click();
+    await page.waitForSelector('.t-card.active');
+  };
+
+  await start();
+  await pick(3);
+  await page.click('#t-shuffle');
+  await page.waitForTimeout(1500);
+  ok('세 장 뒤 다시 섞기 → 뽑기 화면에 남는다', await page.isVisible('#view-tarot-draw'));
+  eq('다시 섞은 뒤 빈 자리', await filled(), 0);
+
+  await pick(1);
+  await page.click('#t-shuffle');
+  await page.waitForTimeout(1200);
+  eq('한 장 뒤 바로 다시 섞어도 빈 자리', await filled(), 0);
+
+  const card = await page.locator('.t-card.active i').boundingBox();
+  await page.mouse.click(card.x + card.width / 2, card.y + card.height / 2, { button: 'right' });
+  await page.waitForTimeout(100);
+  eq('오른쪽 클릭은 뽑지 않는다', await filled(), 0);
+
+  await page.evaluate(() => {
+    const el = document.querySelector('.t-card.active');
+    const o = { bubbles: true, pointerId: 7, pointerType: 'touch', clientX: 200, clientY: 300 };
+    el.dispatchEvent(new PointerEvent('pointerdown', o));
+    el.dispatchEvent(new PointerEvent('pointercancel', o));
+  });
+  eq('끊긴 터치는 뽑지 않는다', await filled(), 0);
+
+  await page.focus('.t-card.active');
+  await page.keyboard.press('Enter');
+  await page.waitForTimeout(500);
+  eq('키보드로 뽑는다', await filled(), 1);
+  ok('초점이 다음 카드로 간다', await page.evaluate(() => document.activeElement.matches('.t-card.active')));
+
+  await start();
+  await page.click('#t-auto');
+  await page.waitForTimeout(200);
+  await page.click('#btn-home');
+  await page.waitForTimeout(3500);
+  ok('나가면 다른 화면의 주소를 바꾸지 않는다', page.url().endsWith('#/menu'), page.url());
+
+  await start();
+  await pick(3);
+  await page.click('#btn-home');
+  await page.waitForTimeout(1300);
+  ok('세 장 뒤 나가도 주소가 그대로다', page.url().endsWith('#/menu'), page.url());
+  await page.click('.menu-tile.tarot');
+  ok('돌아오면 결과를 이어서 보여 준다', await page.isVisible('#view-tarot-result'));
+
+  await page.evaluate(() => { navigator.share = undefined; });
+  await page.click('#t-share');
+  await page.waitForTimeout(200);
+  ok('링크 복사 실패를 알린다', (await page.textContent('#toast')).includes('복사하지 못했어요'));
+  await page.click('#t-prompt');
+  await page.waitForTimeout(400);
+  ok('프롬프트 복사 실패를 알린다', (await page.textContent('#toast')).includes('복사에 실패'));
+  await page.context().close();
+}
+
 // ── 결과 ───────────────────────────────────────────────────
 const realErrors = errors.filter((e) => !/favicon|ERR_NETWORK_CHANGED/i.test(e));
 ok('콘솔 에러 0', realErrors.length === 0, realErrors.slice(0, 3).join(' | '));
