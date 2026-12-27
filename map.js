@@ -225,18 +225,17 @@ const BIRTH_YEAR_MIN = 1900;
 const birthYearMax = () => new Date().getFullYear() + 1;
 
 /** 생년월일 입력 폼 — 사주 화면 것과 별개로, 귀인 지도에 필요한 만큼만 둔다. */
-function formHtml(prefix, { needName = true } = {}) {
+function formHtml(prefix) {
   const years = [];
   for (let y = birthYearMax(); y >= BIRTH_YEAR_MIN; y--) years.push(y);
   const opts = (arr, fmt, sel) => arr.map((v) => `<option value="${v}"${v === sel ? ' selected' : ''}>${fmt(v)}</option>`).join('');
   const range = (a, b) => Array.from({ length: b - a + 1 }, (_, i) => a + i);
 
   return `
-    ${needName ? `
     <label class="gm-field">
       <span>이름 <em>(별명도 괜찮아요)</em></span>
       <input type="text" id="${prefix}-name" class="input" maxlength="20" placeholder="홍길동" />
-    </label>` : ''}
+    </label>
     <div class="gm-field">
       <span>성별</span>
       <div class="segmented" id="${prefix}-gender" role="group" aria-label="성별">
@@ -535,7 +534,7 @@ function startOrbit() {
   const uprights = $$('#map-root .gm-orb-upright');
   const t0 = performance.now();
   const step = (now) => {
-    if (!spin.isConnected) return;
+    if (!spin.isConnected || currentRoute() !== 'map') return;   // 돌아오면 render 가 다시 시작한다
     const deg = ((now - t0) / 1000) * 6;   // 1분에 한 바퀴 — 천천히
     spin.setAttribute('transform', `rotate(${deg.toFixed(2)} 160 160)`);
     for (const u of uprights) u.setAttribute('transform', `rotate(${(-deg).toFixed(2)})`);   // 글자는 똑바로
@@ -716,7 +715,7 @@ function onReset() {
 }
 
 const inviteUrl = () => mapUrl({ h: state.hostEnc });
-const resultUrl = () => mapUrl({ h: state.hostEnc, g: state.guestEnc || encodePerson(state.joinResult.guestPerson) });
+const resultUrl = () => mapUrl({ h: state.hostEnc, g: encodePerson(state.joinResult.guestPerson) });
 
 async function shareLink(url, title) {
   if (navigator.share) {
@@ -727,14 +726,17 @@ async function shareLink(url, title) {
 }
 
 async function copyAndToast(text) {
+  let ok = true;
   try { await navigator.clipboard.writeText(text); }
   catch {
     const ta = document.createElement('textarea');
     ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
     document.body.appendChild(ta); ta.select();
-    try { document.execCommand('copy'); } finally { ta.remove(); }
+    // 막힌 브라우저는 예외 없이 false 만 돌려주기도 한다
+    try { ok = document.execCommand('copy'); } catch { ok = false; }
+    ta.remove();
   }
-  toast('링크를 복사했어요.');
+  toast(ok ? '링크를 복사했어요.' : '복사하지 못했어요. 다시 시도해 주세요.');
 }
 
 let toastTimer = null;
@@ -753,7 +755,10 @@ function init() {
   // app.js 가 먼저 initRouter() 를 돌려 첫 이벤트를 놓칠 수 있다 (tarot.js 와 같은 사정).
   if (currentRoute() === 'map') queueMicrotask(enterMap);
   // 지도 안에서 h/g 가 바뀌는 링크로 이동했을 때도 다시 읽는다.
-  window.addEventListener('hashchange', () => { if (currentRoute() === 'map') enterMap(); });
+  // 다른 화면에서 들어온 경우는 위 onRoute 가 이미 처리했다.
+  window.addEventListener('hashchange', (e) => {
+    if (currentRoute() === 'map' && /#\/?map/.test(e.oldURL)) enterMap();
+  });
 }
 
 init();

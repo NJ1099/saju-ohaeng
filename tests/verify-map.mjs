@@ -215,6 +215,79 @@ const mapLink = (page, withGuest) => page.evaluate((g) => {
   await page.context().close();
 }
 
+// ── 3c) 복사 결과 안내 · 지도 화면 밖에서의 동작 ───────────
+{
+  console.log('\n[3c] 복사 결과 안내 · 숨은 지도');
+  const page = await newPage();
+  // 복사가 막힌 브라우저 흉내: 예외 없이 false 만 돌려준다
+  await page.addInitScript(() => {
+    navigator.clipboard.writeText = (t) => (window.__allow ? ((window.__copied = t), Promise.resolve()) : Promise.reject(new Error('막힘')));
+    document.execCommand = () => false;
+    window.confirm = () => true;
+  });
+  const toast = () => page.textContent('#toast');
+  const ME = '나~m~s~1992~7~8~~~', YOU = '지영~f~s~1990~3~21~~~';
+  const hash = (q) => `#/map?${new URLSearchParams(q)}`;
+
+  await page.goto(`${BASE}/${hash({ h: ME, all: YOU })}`, { waitUntil: 'networkidle' });
+  await page.click('#gm-copy-invite');
+  ok('지도 링크 복사 실패를 알린다', (await toast()).includes('복사하지 못했어요'));
+  await page.evaluate(() => { window.__allow = true; });
+  await page.click('#gm-copy-invite');
+  eq('지도 링크 복사 성공', await toast(), '링크를 복사했어요.');
+
+  // 지도를 떠나면 궤도 그림이 멈추고, 돌아오면 다시 돈다
+  const moving = async () => {
+    const at = () => page.evaluate(() => document.querySelector('.gm-orb-spin').getAttribute('transform'));
+    await page.waitForTimeout(100);
+    const before = await at();
+    await page.waitForTimeout(200);
+    return (await at()) !== before;
+  };
+  ok('지도에서는 궤도가 돈다', await moving());
+  await page.click('#btn-home');
+  ok('다른 화면에서는 멈춘다', !(await moving()));
+  const renders = page.evaluate(() => new Promise((done) => {
+    let n = 0;
+    new MutationObserver(() => n++).observe(document.querySelector('#map-root'), { childList: true });
+    setTimeout(() => done(n), 500);
+  }));
+  await page.click('.menu-tile:has-text("귀인 지도")');
+  eq('돌아올 때 한 번만 그린다', await renders, 1);
+  ok('돌아오면 다시 돈다', await moving());
+
+  // 결과 링크 화면의 「링크 복사」는 지금 보이는 결과를 담는다
+  await page.evaluate((h) => { location.hash = h; }, hash({ h: '방장~f~s~1980~5~5~~~', g: YOU }));
+  await page.waitForSelector('#gm-copy-result');
+  await page.evaluate(() => { window.__gwiinmap.state.guestEnc = '예전값~m~s~1970~1~1~~~'; });
+  await page.click('#gm-copy-result');
+  ok('보이는 결과의 링크', decodeURIComponent(await page.evaluate(() => window.__copied)).includes(YOU));
+
+  // 사주 화면
+  await page.goto(`${BASE}/?y=1992&mo=7&d=8`, { waitUntil: 'networkidle' });
+  await page.waitForSelector('#btn-copy');
+  await page.evaluate(() => document.querySelector('[data-share="link"]').click());
+  await page.waitForFunction(() => document.querySelector('#toast').textContent.includes('복사'));
+  ok('사주 링크 복사 실패를 알린다', (await toast()).includes('복사하지 못했어요'));
+  await page.evaluate(() => { window.__allow = true; });
+  for (const [btn, name] of [['#btn-copy', '프롬프트를'], ['#btn-copy-theory', '명리 관법 프롬프트를']]) {
+    const label = await page.textContent(btn);
+    await page.click(btn);
+    await page.waitForFunction((b) => document.querySelector(b).textContent.startsWith('✓'), btn);
+    ok(`${name} 복사 안내`, (await toast()).startsWith(name));
+    await page.click(btn);
+    await page.waitForTimeout(2900);
+    eq(`${name} 연달아 눌러도 문구가 돌아온다`, await page.textContent(btn), label);
+  }
+  await page.route('**/data/*.txt', (r) => r.fulfill({ status: 404, body: '없음' }));
+  await page.evaluate(() => { window.__copied = null; });
+  await page.click('#btn-copy');
+  await page.waitForFunction(() => document.querySelector('#toast').textContent.includes('불러올 수 없'));
+  eq('템플릿을 못 받으면 복사하지 않는다', await page.evaluate(() => window.__copied), null);
+  errors.splice(0, errors.length, ...errors.filter((e) => !e.includes('404')));
+  await page.context().close();
+}
+
 // ── 3b) 귀인 지도 날짜 — 윤달·말일 ────────────────────────────────
 {
   console.log('\n[3b] 귀인 지도 날짜 가드');

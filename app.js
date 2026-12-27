@@ -1,7 +1,7 @@
 // ============================================================
 //  오행 · app.js — 입력 → 만세력 계산 → 분석 → 풀이 렌더링.
 // ============================================================
-import { computeSaju, pillarsText, daysInGregorianMonth } from './engine/saju.js';
+import { computeSaju, daysInGregorianMonth } from './engine/saju.js';
 import { analyze } from './engine/analyze.js';
 import { buildReading, buildSimpleSummary, buildElementWeakness, buildCompatibility } from './engine/reading.js';
 import { analyzeCompatibility } from './engine/compat.js';
@@ -41,7 +41,7 @@ const state = {
   boundary: '자시',
   // 사람별 세그먼트 상태 (1=본인, 2=상대)
   p: { 1: { gender: '남', calendar: 'solar' }, 2: { gender: '여', calendar: 'solar' } },
-  lastSaju: null, lastReading: null, lastAnalyze: null, lastLuck: null,
+  lastSaju: null, lastAnalyze: null, lastLuck: null,
   lastCompat: null, lastPair: null,
 };
 
@@ -330,7 +330,7 @@ function runSolo([input]) {
   const summary = buildSimpleSummary(saju, a, { daewoon, sewoon });
   const weakness = buildElementWeakness(a);
   const compat = buildCompatibility(saju, a);
-  state.lastSaju = saju; state.lastReading = reading; state.lastAnalyze = a;
+  state.lastSaju = saju; state.lastAnalyze = a;
   state.lastLuck = { daewoon, sewoon }; state.lastCompat = null; state.lastPair = null;
   state.shareUrl = buildShareUrl([input], 'solo');
   state.shareText = `${saju.input.name ? saju.input.name + '님의 ' : '내 '}사주 오행 분석 — ${reading.typeLabel}`;
@@ -362,7 +362,7 @@ function runCouple(inputs) {
 
   state.lastPair = pair; state.lastCompat = compat;
   state.lastSaju = pair[0].saju; state.lastAnalyze = pair[0].a;
-  state.lastReading = null; state.lastLuck = null;
+  state.lastLuck = null;
   imageReady = null;   // 궁합은 카드 렌더러가 없다 — 앞 결과의 이미지를 물려주면 안 된다
   state.shareUrl = buildShareUrl(inputs, 'couple');
   state.shareText = `${compat.names.a} × ${compat.names.b} 사주 궁합 — ${compat.score}점 · ${compat.grade.label}`;
@@ -892,6 +892,7 @@ function loadKakao() {
   document.head.appendChild(s);
 }
 
+const KAKAO_COPIED = '링크를 복사했어요. 카카오톡에 붙여넣어 보내세요 💬';
 async function doShare(kind) {
   const url = state.shareUrl || location.href;
   const text = state.shareText || '사주 오행 분석';
@@ -903,7 +904,7 @@ async function doShare(kind) {
       window.open(`https://twitter.com/intent/tweet?text=${encodeURIComponent(text)}&url=${encodeURIComponent(url)}`, '_blank', 'noopener');
       break;
     case 'link':
-      await copyText(url); toast('링크를 복사했어요 🔗');
+      await copyLink(url, '링크를 복사했어요 🔗');
       break;
     case 'kakao':
       if (window.Kakao && window.Kakao.isInitialized && window.Kakao.isInitialized()) {
@@ -912,8 +913,8 @@ async function doShare(kind) {
             objectType: 'text', text: `${text}\n${url}`,
             link: { webUrl: url, mobileWebUrl: url },
           });
-        } catch { await copyText(url); toast('링크를 복사했어요. 카카오톡에 붙여넣어 보내세요 💬'); }
-      } else { await copyText(url); toast('링크를 복사했어요. 카카오톡에 붙여넣어 보내세요 💬'); }
+        } catch { await copyLink(url, KAKAO_COPIED); }
+      } else { await copyLink(url, KAKAO_COPIED); }
       break;
     case 'image':
       await onShareImage(); break;
@@ -924,13 +925,21 @@ async function doShare(kind) {
   if (kind !== 'image') closeShareSheet();
 }
 
-async function copyText(t) {
-  try { await navigator.clipboard.writeText(t); }
+/** 선택된 글을 복사한다. 막힌 브라우저는 예외 없이 false 만 돌려주기도 한다. */
+function execCopy() {
+  try { return document.execCommand('copy'); } catch { return false; }
+}
+
+/** 복사하고 결과를 알린다. 실패를 성공으로 알리면 이전 클립보드 내용을 붙여 넣게 된다. */
+async function copyLink(url, done) {
+  let ok = true;
+  try { await navigator.clipboard.writeText(url); }
   catch {
-    const ta = document.createElement('textarea'); ta.value = t;
+    const ta = document.createElement('textarea'); ta.value = url;
     ta.style.cssText = 'position:fixed;opacity:0'; document.body.appendChild(ta); ta.select();
-    try { document.execCommand('copy'); } catch { /* noop */ } ta.remove();
+    ok = execCopy(); ta.remove();
   }
+  toast(ok ? done : '복사하지 못했어요. 다시 시도해 주세요.');
 }
 
 // 이미지 — 모바일은 파일 공유(카톡·텔레그램 전송 / 갤러리 저장), PC는 다운로드
@@ -1089,102 +1098,49 @@ function secHtml(s) {
 }
 
 // ── 프롬프트 복사 ─────────────────────────────────────────
-async function copyPrompt() {
-  const btn = $('#btn-copy');
-  try {
-    const res = await fetch('./data/prompt-template.txt');
-    const template = await res.text();
-    const full = buildPrompt(state.lastSaju, template, state.lastLuck);
-    await navigator.clipboard.writeText(full);
-    toast('프롬프트를 복사했어요! GPT·Claude에 붙여넣어 보세요 📋');
-    btn.textContent = '✓ 복사됨 — GPT·Claude에 붙여넣기';
-    setTimeout(() => { btn.textContent = '✦ 이 원국으로 GPT·Claude에 깊이 물어보기 (프롬프트 복사)'; }, 2600);
-  } catch {
-    // 클립보드 API 실패 시 fallback: 텍스트 영역 노출
-    fallbackCopy();
-  }
-}
 /**
- * 명리 관법 비교 프롬프트 복사 (라운드 10).
- * 기존 '깊이 물어보기'가 영성·심리 상담 결이라면, 이쪽은 고전 명리 관법 비교다.
- * 앱이 계산한 원국·격국·세 용신을 그대로 실어 보내 LLM 이 만세력을 다시 뽑지 않게 한다.
+ * 템플릿으로 프롬프트를 만들어 복사한다. 세 버튼이 함께 쓴다.
+ * 클립보드 API 가 막힌 환경에서는 텍스트를 펼쳐 직접 복사하게 한다.
  */
-async function copyTheoryPrompt() {
-  const btn = $('#btn-copy-theory');
-  const orig = btn.textContent;
+async function copyPromptFrom(btn, file, name, build) {
+  // 연달아 눌러도 '복사됨'이 아니라 원래 문구로 돌아가도록 처음 것을 기억해 둔다
+  const label = (btn.dataset.label ??= btn.textContent);
   let full;
   try {
-    const res = await fetch('./data/theory-prompt-template.txt');
-    const template = await res.text();
-    full = buildTheoryPrompt(state.lastSaju, template, state.lastAnalyze, state.lastLuck);
-  } catch {
-    toast('프롬프트 파일을 불러올 수 없습니다. 잠시 후 다시 시도해 주세요.');
-    return;
-  }
-  try {
-    await navigator.clipboard.writeText(full);
-    toast('명리 관법 프롬프트를 복사했어요! GPT·Claude에 붙여넣어 보세요 📋');
-    btn.textContent = '✓ 복사됨 — GPT·Claude에 붙여넣기';
-    setTimeout(() => { btn.textContent = orig; }, 2600);
-  } catch {
-    // 클립보드 API 가 막힌 환경 — 텍스트를 펼쳐 직접 복사하게 한다
-    fallbackCopyTheory(full);
-  }
-}
-
-/** 궁합 프롬프트 복사 */
-async function copyCompatPrompt() {
-  const btn = $('#btn-copy');
-  const orig = '✦ 두 원국으로 GPT·Claude에 궁합 물어보기 (프롬프트 복사)';
-  let full;
-  try {
-    const res = await fetch('./data/compat-prompt-template.txt');
+    const res = await fetch(`./data/${file}`);
     if (!res.ok) throw new Error('template');
-    full = buildCompatPrompt(state.lastPair[0].saju, state.lastPair[1].saju, await res.text(), state.lastCompat);
+    full = build(await res.text());
   } catch {
     toast('프롬프트 파일을 불러올 수 없습니다. 잠시 후 다시 시도해 주세요.');
     return;
   }
   try {
     await navigator.clipboard.writeText(full);
-    toast('궁합 프롬프트를 복사했어요! GPT·Claude에 붙여넣어 보세요 📋');
+    toast(`${name}를 복사했어요! GPT·Claude에 붙여넣어 보세요 📋`);
     btn.textContent = '✓ 복사됨 — GPT·Claude에 붙여넣기';
-    setTimeout(() => { btn.textContent = orig; }, 2600);
+    setTimeout(() => { btn.textContent = label; }, 2600);
   } catch {
     const ta = document.createElement('textarea');
     ta.value = full; ta.style.cssText = 'position:fixed;top:10%;left:5%;width:90%;height:70%;z-index:200;font-size:12px;padding:12px';
     document.body.appendChild(ta); ta.select();
-    try { document.execCommand('copy'); toast('궁합 프롬프트를 복사했어요 📋'); } catch { toast('아래 텍스트를 길게 눌러 복사하세요'); }
+    toast(execCopy() ? `${name}를 복사했어요 📋` : '아래 텍스트를 길게 눌러 복사하세요');
     setTimeout(() => ta.remove(), 4000);
   }
 }
 
-async function fallbackCopy() {
-  let full;
-  try {
-    const res = await fetch('./data/prompt-template.txt');
-    full = buildPrompt(state.lastSaju, await res.text(), state.lastLuck);
-  } catch {
-    toast('프롬프트 파일을 불러올 수 없습니다. 잠시 후 다시 시도해 주세요.');
-    return;
-  }
-  const ta = document.createElement('textarea');
-  ta.value = full; ta.style.cssText = 'position:fixed;top:10%;left:5%;width:90%;height:70%;z-index:200;font-size:12px;padding:12px';
-  document.body.appendChild(ta); ta.select();
-  try { document.execCommand('copy'); toast('프롬프트를 복사했어요 📋'); } catch { toast('아래 텍스트를 길게 눌러 복사하세요'); }
-  setTimeout(() => ta.remove(), 4000);
-}
+const copyPrompt = () => copyPromptFrom($('#btn-copy'), 'prompt-template.txt', '프롬프트',
+  (tpl) => buildPrompt(state.lastSaju, tpl, state.lastLuck));
 
-/** 클립보드 API 가 막힌 환경에서 텍스트를 펼쳐 직접 복사하게 한다. */
-function fallbackCopyTheory(full) {
-  const ta = document.createElement('textarea');
-  ta.value = full;
-  ta.style.cssText = 'position:fixed;top:10%;left:5%;width:90%;height:70%;z-index:200;font-size:12px;padding:12px';
-  document.body.appendChild(ta); ta.select();
-  try { document.execCommand('copy'); toast('명리 관법 프롬프트를 복사했어요 📋'); }
-  catch { toast('아래 텍스트를 길게 눌러 복사하세요'); }
-  setTimeout(() => ta.remove(), 4000);
-}
+/**
+ * 명리 관법 비교 프롬프트 (라운드 10).
+ * 기존 '깊이 물어보기'가 영성·심리 상담 결이라면, 이쪽은 고전 명리 관법 비교다.
+ * 앱이 계산한 원국·격국·세 용신을 그대로 실어 보내 LLM 이 만세력을 다시 뽑지 않게 한다.
+ */
+const copyTheoryPrompt = () => copyPromptFrom($('#btn-copy-theory'), 'theory-prompt-template.txt', '명리 관법 프롬프트',
+  (tpl) => buildTheoryPrompt(state.lastSaju, tpl, state.lastAnalyze, state.lastLuck));
+
+const copyCompatPrompt = () => copyPromptFrom($('#btn-copy'), 'compat-prompt-template.txt', '궁합 프롬프트',
+  (tpl) => buildCompatPrompt(state.lastPair[0].saju, state.lastPair[1].saju, tpl, state.lastCompat));
 
 // ── 토스트 ────────────────────────────────────────────────
 let toastTimer;
@@ -1197,7 +1153,7 @@ function toast(msg) {
 function md(src) {
   const lines = src.split('\n');
   let html = '', i = 0;
-  const inline = (s) => esc(s).replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>').replace(/_(.+?)_/g, '<em>$1</em>');
+  const inline = mdInline;
   while (i < lines.length) {
     let l = lines[i];
     if (l.trim() === '') { i++; continue; }
