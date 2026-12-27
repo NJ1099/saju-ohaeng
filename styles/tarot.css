@@ -380,15 +380,6 @@ body[data-route="tarot"] .term {
   border-bottom: 1px dashed var(--t-gold-2); color: var(--t-ink); cursor: pointer;
 }
 
-/* 로딩 */
-.t-loading { text-align: center; padding: 60px 20px; color: var(--t-ink-3); }
-.t-loading .t-spin {
-  width: 30px; height: 30px; margin: 0 auto 16px;
-  border: 2.5px solid var(--t-line); border-top-color: var(--t-gold);
-  border-radius: 50%; animation: t-spin .8s linear infinite;
-}
-@keyframes t-spin { to { transform: rotate(360deg); } }
-
 .t-error {
   background: rgba(240,68,82,.1); border: 1px solid rgba(240,68,82,.3);
   color: #FF8A94; border-radius: 14px; padding: 16px; font-size: 14px; line-height: 1.6;
@@ -418,5 +409,4 @@ body[data-route="tarot"] .term {
   .t-btn { transition: none; }
   .t-face { animation: none; }
   .t-slot.filled .t-slot-box { animation: none; }
-  .t-loading .t-spin { animation: none; }
 }

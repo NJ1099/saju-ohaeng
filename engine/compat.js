@@ -78,12 +78,6 @@ function branchPairScore(b1, b2, { base = 15, max = 25, min = 6 } = {}) {
 /** 관계 종류를 한자 병기로 (예: '해(害)') */
 const kindLabel = (r) => (r.hanja ? `${r.kind}(${r.hanja})` : r.kind);
 
-/** 오행 분포(가중%)에서 특정 오행들의 비중 합 */
-function supplyOf(analyzeObj, els) {
-  if (!els.length) return 0;
-  return els.reduce((sum, e) => sum + (analyzeObj.elements.weightedPct[e] || 0), 0);
-}
-
 /**
  * '채워 주는 양' — 상대가 나보다 그 오행을 얼마나 더 갖고 있는지(초과분 합).
  * 절대 보유량으로 재면 같은 사주끼리도 서로를 채워 주는 것으로 잘못 나온다.

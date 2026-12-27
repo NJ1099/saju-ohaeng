@@ -7,7 +7,7 @@
 
 import { solarTermJD } from './astro.js';
 import {
-  STEM_YANG, STEMS, BRANCHES, ganjiFromIndex, sipseongOf, HIDDEN_STEMS,
+  STEM_YANG, STEMS, BRANCHES, ganjiFromIndex, ganjiIndex, sipseongOf, HIDDEN_STEMS,
   STEM_ELEMENT, BRANCH_ELEMENT,
 } from './constants.js';
 
@@ -34,7 +34,7 @@ function nextJeolJD(saju, forward) {
  * 대운 계산.
  * @param {object} saju computeSaju 결과
  * @param {object} [today] {year,month,day} 기준일(현재 대운 하이라이트용)
- * @returns {{direction, startAge, monthsExtra, list:[{age,kor,hanja,ganjiIndex,sipseong}], currentIndex}}
+ * @returns {{direction, startAge, list:[{age,kor,hanja,ganjiIndex,sipseong}], currentIndex}}
  */
 export function computeDaewoon(saju, today = null) {
   const yangYear = STEM_YANG[saju.pillars.year.stemIdx];
@@ -45,10 +45,6 @@ export function computeDaewoon(saju, today = null) {
   // 대운수: 출생~절입(순행) 또는 절입~출생(역행) 일수 ÷ 3 (3일=1년, 1일=4개월)
   const jeolJD = nextJeolJD(saju, forward);
   const days = Math.abs(jeolJD - saju.jdUT);
-  const totalMonths = days / 3 * 12; // 1일=4개월 → days/3년
-  let startAge = Math.floor(days / 3);
-  let monthsExtra = Math.round((days / 3 - startAge) * 12);
-  if (monthsExtra >= 12) { startAge += 1; monthsExtra -= 12; }
   // 통상 대운수는 반올림 정수로 표기 (0이면 1)
   const startAgeRounded = Math.max(1, Math.round(days / 3));
 
@@ -77,7 +73,7 @@ export function computeDaewoon(saju, today = null) {
     }
   }
 
-  return { direction, startAge: startAgeRounded, monthsExtra, list, currentIndex };
+  return { direction, startAge: startAgeRounded, list, currentIndex };
 }
 
 /**
@@ -90,7 +86,7 @@ export function computeSewoon(saju, fromYear, count = 10, currentYear = null) {
     const y = fromYear + i;
     const sIdx = (((y - 4) % 10) + 10) % 10;
     const bIdx = (((y - 4) % 12) + 12) % 12;
-    const g = ganjiFromIndex(gIndexOf(sIdx, bIdx));
+    const g = ganjiFromIndex(ganjiIndex(sIdx, bIdx));
     out.push({
       year: y, kor: g.kor, hanja: g.hanja,
       sipseong: sipseongOf(saju.ilgan, STEMS[sIdx]),
@@ -99,10 +95,4 @@ export function computeSewoon(saju, fromYear, count = 10, currentYear = null) {
     });
   }
   return out;
-}
-
-// 천간·지지 인덱스 → 60갑자 인덱스
-function gIndexOf(s, b) {
-  for (let i = 0; i < 60; i++) if (i % 10 === s && i % 12 === b) return i;
-  return 0;
 }

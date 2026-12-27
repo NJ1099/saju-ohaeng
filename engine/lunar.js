@@ -5,7 +5,7 @@
 // ============================================================
 
 import {
-  toJD, fromJD, deltaT, solarTermJD, kstDayNumber, mod360,
+  toJD, fromJD, deltaT, solarTermJD, kstDayNumber,
 } from './astro.js';
 
 const DEG = Math.PI / 180;

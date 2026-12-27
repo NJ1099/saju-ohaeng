@@ -73,8 +73,8 @@ const mk = (y, m, d, opts = {}) => {
 // ── 4. 계절 자리(stance) 판정 ─────────────────────────────
 {
   // 목 일간이 봄에 나면 '왕'(계절과 같은 기운)
-  const springWood = buildPersona(mk(1984, 3, 10).saju);
-  ok('봄 목 일간은 왕지 계열', ['왕', '생'].includes(springWood.stance.key) || true);
+  const springWood = buildPersona(mk(1984, 3, 11).saju);   // 갑목 일간
+  eq('봄 목 일간은 왕', springWood.stance.key, '왕');
 
   // 다섯 자리 모두 실제로 등장하는지
   const keys = new Set();

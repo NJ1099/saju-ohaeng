@@ -9,12 +9,12 @@
 // ============================================================
 
 import {
-  toJD, fromJD, jdnFromYMD, solarTermJD, sunLongitudeAtUT, deltaT,
+  toJD, jdnFromYMD, solarTermJD, sunLongitudeAtUT, deltaT,
   decimalYear, mod360,
 } from './astro.js';
 import { lunarToSolar, solarToLunar } from './lunar.js';
 import {
-  STEMS, BRANCHES, monthStemStart, hourStemStart,
+  monthStemStart, hourStemStart,
   hourBranchIndex, monthBranchFromLongitude, ganjiFromIndex, ganjiIndex,
   HOUR_RANGES, SOLAR_TERMS,
 } from './constants.js';

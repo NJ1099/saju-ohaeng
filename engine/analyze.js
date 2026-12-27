@@ -5,9 +5,9 @@
 // ============================================================
 
 import {
-  STEMS, BRANCHES, STEM_ELEMENT, BRANCH_ELEMENT, STEM_YANG, BRANCH_YANG,
+  STEMS, BRANCHES, STEM_ELEMENT, BRANCH_ELEMENT,
   ELEMENTS, HIDDEN_STEMS, HIDDEN_WEIGHTS, GONGMANG_BY_SUN, SAMHAP, SAGO,
-  SAGO_MEANING, SAJEONG, TAEGEUK, sipseongOf, SIPSEONG,
+  SAGO_MEANING, SAJEONG, TAEGEUK, sipseongOf,
 } from './constants.js';
 import { analyzeTheory } from './theory.js';
 

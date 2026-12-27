@@ -13,7 +13,7 @@
 // ============================================================
 
 import {
-  STEMS, BRANCHES, STEM_ELEMENT, BRANCH_ELEMENT, STEM_YANG,
+  STEMS, BRANCHES, STEM_ELEMENT,
   HIDDEN_STEMS, HIDDEN_WEIGHTS, SAENG, GEUK, ELEMENTS_HANJA,
   SAMHAP, BANGHAP, BRANCH_YUKHAP, YUKHAP_ELEMENT, BRANCH_CHUNG, STEM_CHUNG,
   SAMHYEONG, SANGHYEONG, JAHYEONG, BRANCH_HAE, BRANCH_PA, BRANCH_WONJIN,
@@ -40,7 +40,6 @@ export function spread(saju) {
     monthBranch: BRANCHES[p.month.branchIdx],
     dayBranch: BRANCHES[p.day.branchIdx],
     yearBranch: BRANCHES[p.year.branchIdx],
-    hourBranch: p.hour ? BRANCHES[p.hour.branchIdx] : null,
     dayPillarKor: p.day.kor,
   };
 }
@@ -397,19 +396,20 @@ function compareGwanbeop(active, common, johuUrgent) {
  */
 export function judgeYongsin(s, strength, johu, gyeokguk) {
   const el = s.ilganEl;
+  const { 식상, 재성, 관살, 인성 } = elementsBySipseong(el);
   const strong = strength.label.startsWith('신강') || strength.label === '중화신강(中和身强)';
 
   let eokbu, reason, avoid;
   if (strong) {
     // 신강 → 덜어내는 기운: 식상(내가 생) · 재성(내가 극) · 관성(나를 극)
-    eokbu = [SAENG[el], GEUK[el], Object.keys(GEUK).find((k) => GEUK[k] === el)].filter(Boolean);
+    eokbu = [식상, 재성, 관살];
     reason = `일간 ${s.ilgan}(${el})의 힘이 넉넉한 편이라, 기운을 풀어 쓰거나(식상) 성과로 바꾸고(재성) 절제해 주는(관성) 쪽이 균형에 맞아요.`;
-    avoid = [el, Object.keys(SAENG).find((k) => SAENG[k] === el)].filter(Boolean);
+    avoid = [el, 인성];
   } else {
     // 신약 → 보태는 기운: 인성(나를 생) · 비겁(같은 오행)
-    eokbu = [Object.keys(SAENG).find((k) => SAENG[k] === el), el].filter(Boolean);
+    eokbu = [인성, el];
     reason = `일간 ${s.ilgan}(${el})의 힘이 여유롭지 않은 편이라, 나를 길러 주는(인성) 기운과 같은 편(비겁)이 힘이 돼요.`;
-    avoid = [GEUK[el], Object.keys(GEUK).find((k) => GEUK[k] === el)].filter(Boolean);
+    avoid = [재성, 관살];
   }
 
   // 조후가 급하면 조후용신을 앞세우는 것이 통설

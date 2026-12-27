@@ -13,7 +13,7 @@
 //     그래서 문구는 단정하지 않고, 우열을 매기지 않으며, 어떤 유형도
 //     좋고 나쁨으로 나누지 않는다. (THEORY.md 톤 규약 계승)
 // ============================================================
-import { STEMS, BRANCHES, STEM_ELEMENT, BRANCH_ELEMENT } from './constants.js';
+import { STEMS, BRANCHES, STEM_ELEMENT, SAENG, GEUK } from './constants.js';
 
 /** 십간 물상 — 상징·기질·강점. */
 export const STEM_IMAGE = {
@@ -188,10 +188,6 @@ const STANCE = {
   },
 };
 
-/** 오행 상생·상극 (constants 의 테이블과 같은 내용을 이 파일 안에서 짧게 쓴다) */
-const SHENG = { 목: '화', 화: '토', 토: '금', 금: '수', 수: '목' };  // A가 B를 생한다
-const KE = { 목: '토', 토: '수', 수: '화', 화: '금', 금: '목' };      // A가 B를 극한다
-
 /** 월지 → 계절 이름. */
 export function seasonOfBranch(branchKor) {
   for (const [name, s] of Object.entries(SEASONS)) {
@@ -203,9 +199,9 @@ export function seasonOfBranch(branchKor) {
 /** 일간 오행이 계절 오행 사이에서 어떤 자리에 놓이는지. */
 function stanceOf(dayEl, seasonEl) {
   if (dayEl === seasonEl) return STANCE.왕;
-  if (SHENG[seasonEl] === dayEl) return STANCE.생;   // 계절이 나를 생한다
-  if (SHENG[dayEl] === seasonEl) return STANCE.설;   // 내가 계절을 생한다
-  if (KE[dayEl] === seasonEl) return STANCE.극;      // 내가 계절을 극한다
+  if (SAENG[seasonEl] === dayEl) return STANCE.생;   // 계절이 나를 생한다
+  if (SAENG[dayEl] === seasonEl) return STANCE.설;   // 내가 계절을 생한다
+  if (GEUK[dayEl] === seasonEl) return STANCE.극;      // 내가 계절을 극한다
   return STANCE.압;                                  // 계절이 나를 극한다
 }
 
@@ -246,16 +242,3 @@ export function buildPersona(saju) {
     short: `${emoji} ${label}`,
   };
 }
-
-/** 두 사람의 유형을 한 줄로 견주어 볼 때 쓰는 짧은 문구. */
-export function personaLine(persona) {
-  return `${persona.emoji} ${persona.label} — ${persona.tagline}`;
-}
-
-/** 월지에서 바로 계절을 얻는다(귀인 지도처럼 사주 전체가 필요 없을 때). */
-export function seasonOfSaju(saju) {
-  return saju.pillars.month ? seasonOfBranch(BRANCHES[saju.pillars.month.branchIdx]) : null;
-}
-
-/** 지지 오행 참조가 필요할 때 (내부 일관성 확인용) */
-export const _internal = { stanceOf, SHENG, KE, BRANCH_ELEMENT };
