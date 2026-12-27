@@ -62,7 +62,8 @@ const server = createServer(async (req, res) => {
 const entry = process.argv[1];
 const launchedDirectly = !!entry && import.meta.url === pathToFileURL(resolve(entry)).href;
 if (launchedDirectly) {
-  server.listen(PORT, () => {
+  // 이 PC 에서만 연다. 같은 와이파이의 휴대폰으로 보려면 HOST=0.0.0.0 으로 띄운다.
+  server.listen(PORT, process.env.HOST || '127.0.0.1', () => {
     console.log(`\n  오행 사주 분석 → http://localhost:${PORT}/\n`);
   });
 }
